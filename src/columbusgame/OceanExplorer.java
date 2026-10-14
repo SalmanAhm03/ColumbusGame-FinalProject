@@ -118,7 +118,7 @@ public class OceanExplorer extends Application {
              (x1 == ship.getShipLocation().x &&
               y1 == ship.getShipLocation().y));
 
-        pirate1 = new PirateShip(x1, y1);
+        pirate1 = new PirateShip(x1, y1, oceanGrid);
 
         // Find an empty position for the second pirate
         do {
@@ -129,7 +129,7 @@ public class OceanExplorer extends Application {
               y2 == ship.getShipLocation().y) ||
              (x2 == x1 && y2 == y1));
 
-        pirate2 = new PirateShip(x2, y2);
+        pirate2 = new PirateShip(x2, y2, oceanGrid);
 
         // Register both pirates to receive Columbus's movements
         ship.addObserver(pirate1);
