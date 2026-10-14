@@ -130,6 +130,10 @@ public class OceanExplorer extends Application {
              (x2 == x1 && y2 == y1));
 
         pirate2 = new PirateShip(x2, y2);
+
+        // Register both pirates to receive Columbus's movements
+        ship.addObserver(pirate1);
+        ship.addObserver(pirate2);
     }
 
     // Loads and displays both pirate ship images
