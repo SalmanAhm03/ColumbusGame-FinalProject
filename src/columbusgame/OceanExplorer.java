@@ -31,6 +31,9 @@ public class OceanExplorer extends Application {
     ImageView pirateImageView1;
     ImageView pirateImageView2;
 
+    // Tracks whether a pirate has caught Columbus
+    boolean gameOver = false;
+
     @Override
     public void start(Stage oceanStage) throws Exception {
 
@@ -164,39 +167,64 @@ public class OceanExplorer extends Application {
         root.getChildren().add(pirateImageView2);
     }
 
+    
     private void startSailing(Scene scene) {
-    scene.setOnKeyPressed(new EventHandler<KeyEvent>() {
+        scene.setOnKeyPressed(new EventHandler<KeyEvent>() {
+            @Override
+            public void handle(KeyEvent ke) {
+                // Stop movement after the game ends
+                if (gameOver) {
+                    return;
+                }
 
-        @Override
-        public void handle(KeyEvent ke) {
+                // Move Columbus using the arrow keys
+                switch (ke.getCode()) {
+                    case RIGHT: ship.goEast(); break;
+                    case LEFT: ship.goWest(); break;
+                    case UP: ship.goNorth(); break;
+                    case DOWN: ship.goSouth(); break;
+                    default: return;
+                }
 
-            switch (ke.getCode()) {
+                // Update Columbus's image position
+                shipImageView.setX(ship.getShipLocation().x * scale);
+                shipImageView.setY(ship.getShipLocation().y * scale);
 
-                case RIGHT:
-                    ship.goEast();
-                    break;
+                // Update the first pirate's image position
+                pirateImageView1.setX(pirate1.getShipLocation().x * scale);
+                pirateImageView1.setY(pirate1.getShipLocation().y * scale);
 
-                case LEFT:
-                    ship.goWest();
-                    break;
+                // Update the second pirate's image position
+                pirateImageView2.setX(pirate2.getShipLocation().x * scale);
+                pirateImageView2.setY(pirate2.getShipLocation().y * scale);
 
-                case UP:
-                    ship.goNorth();
-                    break;
-
-                case DOWN:
-                    ship.goSouth();
-                    break;
-
-                default:
-                    break;
+                // Check if a pirate has caught Columbus
+                checkCollisions();
             }
+        });
+    }
 
-            shipImageView.setX(ship.getShipLocation().x * scale);
-            shipImageView.setY(ship.getShipLocation().y * scale);
+
+    // Checks whether either pirate has caught Columbus
+    private void checkCollisions() {
+        // Compare Columbus's position with both pirates
+        if (ship.getShipLocation().equals(pirate1.getShipLocation()) ||
+            ship.getShipLocation().equals(pirate2.getShipLocation())) {
+
+            gameOver = true;
+
+            // Display a message when Columbus is caught
+            javafx.scene.control.Alert alert =
+                new javafx.scene.control.Alert(
+                    javafx.scene.control.Alert.AlertType.INFORMATION
+                );
+
+            alert.setTitle("Game Over");
+            alert.setHeaderText("Columbus has been captured!");
+            alert.setContentText("A pirate ship caught Christopher Columbus.");
+            alert.showAndWait();
         }
-    });
-}
+    }
 
     public static void main(String[] args) {
         launch(args);

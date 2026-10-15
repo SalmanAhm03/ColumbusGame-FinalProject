@@ -43,7 +43,6 @@ public class PirateShip implements Observer {
 
             // Move one square toward Columbus
             chaseColumbus();
-            System.out.println("Pirate moved to: " + currentLocation);
         }
     }
 
