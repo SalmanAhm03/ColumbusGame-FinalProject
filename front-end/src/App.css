@@ -1,0 +1,29 @@
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #eaf7ff;
+}
+
+.page {
+  max-width: 720px;
+  margin: 4rem auto;
+  padding: 2rem;
+  text-align: center;
+}
+
+.status {
+  margin-top: 2rem;
+  padding: 1rem;
+  border: 1px solid;
+  border-radius: 6px;
+}
+
+.success {
+  background: #e9f8ed;
+  border-color: #378a4b;
+}
+
+.error {
+  background: #fff0f0;
+  border-color: #b23b3b;
+}

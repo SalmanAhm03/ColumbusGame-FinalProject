@@ -4,3 +4,9 @@ lib/
 .project
 .settings/
 .DS_Store
+
+# Final project build and dependency output
+**/target/
+**/node_modules/
+front-end/build/
+front-end/.env.local
