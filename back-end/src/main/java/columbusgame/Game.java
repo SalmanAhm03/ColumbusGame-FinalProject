@@ -1,0 +1,224 @@
+package columbusgame;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Coordinates the backend game entities without depending on JavaFX.
+ *
+ * This class currently contains only the core Assignment 2-style game loop.
+ * Treasure, sea monsters, and game states will be added in later stages.
+ */
+public class Game {
+
+    private static final int PIRATE_COUNT = 3;
+
+    private final OceanMap oceanMap;
+    private final Ship ship;
+    private final List<PirateShip> pirates;
+
+    private int moveCount;
+    private boolean gameOver;
+
+    /** Creates a normal game using the default map and random placement. */
+    public Game() {
+        this(new Random());
+    }
+
+    /**
+     * Creates a normal game with controlled randomness for repeatable tests.
+     */
+    public Game(Random random) {
+        this(new OceanMap(
+                OceanMap.DEFAULT_DIMENSION,
+                OceanMap.DEFAULT_ISLAND_COUNT,
+                random), random);
+    }
+
+    /**
+     * Creates a game from a supplied map. This keeps map construction
+     * deterministic in tests and makes spawning rules easy to verify.
+     */
+    public Game(OceanMap oceanMap, Random random) {
+        if (oceanMap == null) {
+            throw new IllegalArgumentException("Ocean map cannot be null.");
+        }
+        if (random == null) {
+            throw new IllegalArgumentException("Random generator cannot be null.");
+        }
+
+        this.oceanMap = oceanMap;
+        this.ship = new Ship(oceanMap.getMap(), oceanMap.getStartingPosition());
+        this.pirates = createPirates(random);
+        this.moveCount = 0;
+        this.gameOver = false;
+
+        // Ship notifications are synchronous, so each pirate responds during
+        // the movement method call rather than in a later background task.
+        for (PirateShip pirate : pirates) {
+            ship.addObserver(pirate);
+        }
+    }
+
+    /**
+     * Places pirates by shuffling a finite list of valid cells. This avoids an
+     * indefinite retry loop when a small custom map has too few free cells.
+     */
+    private List<PirateShip> createPirates(Random random) {
+        List<Point> availableCells = new ArrayList<>();
+        Point startingPosition = oceanMap.getStartingPosition();
+        boolean[][] grid = oceanMap.getMap();
+
+        for (int x = 0; x < grid.length; x++) {
+            for (int y = 0; y < grid[0].length; y++) {
+                if (!grid[x][y] && !startingPosition.equals(new Point(x, y))) {
+                    availableCells.add(new Point(x, y));
+                }
+            }
+        }
+
+        if (availableCells.size() < PIRATE_COUNT) {
+            throw new IllegalArgumentException(
+                    "The map does not have enough valid pirate positions.");
+        }
+
+        Collections.shuffle(availableCells, random);
+        List<PirateShip> createdPirates = new ArrayList<>();
+        for (int index = 0; index < PIRATE_COUNT; index++) {
+            Point position = availableCells.get(index);
+            createdPirates.add(new PirateShip(position.x, position.y, grid));
+        }
+        return createdPirates;
+    }
+
+    /** Attempts to move Columbus east. */
+    public boolean goEast() {
+        return moveShip(MoveDirection.EAST);
+    }
+
+    /** Attempts to move Columbus west. */
+    public boolean goWest() {
+        return moveShip(MoveDirection.WEST);
+    }
+
+    /** Attempts to move Columbus north. */
+    public boolean goNorth() {
+        return moveShip(MoveDirection.NORTH);
+    }
+
+    /** Attempts to move Columbus south. */
+    public boolean goSouth() {
+        return moveShip(MoveDirection.SOUTH);
+    }
+
+    /**
+     * Coordinates one player turn. A move is successful only when Ship's
+     * position changes; blocked moves do not notify pirates or advance turns.
+     */
+    private boolean moveShip(MoveDirection direction) {
+        if (gameOver) {
+            return false;
+        }
+
+        // Save pirate positions before Ship notifies its observers. This lets
+        // us detect entering a pirate's old cell even if that pirate moves
+        // away immediately during synchronous Observer notification.
+        List<Point> piratePositionsBeforeMove = getPiratePositions();
+        Point shipPositionBeforeMove = ship.getShipLocation();
+
+        switch (direction) {
+            case EAST:
+                ship.goEast();
+                break;
+            case WEST:
+                ship.goWest();
+                break;
+            case NORTH:
+                ship.goNorth();
+                break;
+            case SOUTH:
+                ship.goSouth();
+                break;
+            default:
+                throw new IllegalArgumentException("Unknown movement direction.");
+        }
+
+        Point shipPositionAfterMove = ship.getShipLocation();
+        if (shipPositionBeforeMove.equals(shipPositionAfterMove)) {
+            return false;
+        }
+
+        moveCount++;
+
+        if (containsPosition(piratePositionsBeforeMove, shipPositionAfterMove)
+                || isPirateCollision(shipPositionAfterMove)) {
+            gameOver = true;
+        }
+
+        return true;
+    }
+
+    /** Checks the pirates' post-notification positions. */
+    private boolean isPirateCollision(Point shipPosition) {
+        for (PirateShip pirate : pirates) {
+            if (shipPosition.equals(pirate.getShipLocation())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean containsPosition(List<Point> positions, Point target) {
+        for (Point position : positions) {
+            if (position.equals(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean[][] getMap() {
+        boolean[][] source = oceanMap.getMap();
+        boolean[][] copy = new boolean[source.length][];
+        for (int x = 0; x < source.length; x++) {
+            copy[x] = source[x].clone();
+        }
+        return copy;
+    }
+
+    public Point getColumbusPosition() {
+        return ship.getShipLocation();
+    }
+
+    /** Returns copied positions so callers cannot mutate pirate state. */
+    public List<Point> getPiratePositions() {
+        List<Point> positions = new ArrayList<>();
+        for (PirateShip pirate : pirates) {
+            positions.add(pirate.getShipLocation());
+        }
+        return Collections.unmodifiableList(positions);
+    }
+
+    public int getMoveCount() {
+        return moveCount;
+    }
+
+    public boolean isGameOver() {
+        return gameOver;
+    }
+
+    /** Exposes the current observer count for simple verification and tests. */
+    public int getPirateObserverCount() {
+        return ship.countObservers();
+    }
+
+    private enum MoveDirection {
+        EAST,
+        WEST,
+        NORTH,
+        SOUTH
+    }
+}
