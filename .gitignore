@@ -10,3 +10,9 @@ lib/
 **/node_modules/
 front-end/build/
 front-end/.env.local
+
+# Preliminary design documents kept locally during development
+docs/Requirements.md
+docs/DesignOverview.md
+docs/InitialUML.drawio
+docs/DevelopmentStudyGuide.md
