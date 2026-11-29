@@ -11,17 +11,19 @@ import java.util.Random;
 /**
  * Coordinates the backend game entities without depending on JavaFX.
  *
- * This class currently contains the core game loop and treasure victory rule.
- * Sea monsters and game states will be added in later stages.
+ * This class currently contains the core game loop, treasure victory rule,
+ * and simple sea-monster enemy behavior. Game states will be added later.
  */
 public class Game {
 
     private static final int PIRATE_COUNT = 3;
+    private static final int SEA_MONSTER_COUNT = 2;
     private static final int MAX_INITIALIZATION_ATTEMPTS = 100;
 
     private final OceanMap oceanMap;
     private final Ship ship;
     private final List<PirateShip> pirates;
+    private final List<SeaMonster> seaMonsters;
     private final Treasure treasure;
 
     private int moveCount;
@@ -45,11 +47,12 @@ public class Game {
         this.oceanMap = setup.oceanMap;
         this.ship = setup.ship;
         this.pirates = setup.pirates;
+        this.seaMonsters = setup.seaMonsters;
         this.treasure = setup.treasure;
         this.moveCount = 0;
         this.gameOver = false;
         this.won = false;
-        registerPirates();
+        registerEnemyObservers();
     }
 
     /**
@@ -66,18 +69,22 @@ public class Game {
         this.ship = new Ship(oceanMap.getMap(), oceanMap.getStartingPosition());
         this.pirates = createPirates(oceanMap, random);
         this.treasure = createTreasure(oceanMap, pirates, random);
+        this.seaMonsters = createSeaMonsters(oceanMap, pirates, treasure, random);
         this.moveCount = 0;
         this.gameOver = false;
         this.won = false;
-        registerPirates();
+        registerEnemyObservers();
     }
 
-    /** Registers pirates after construction has completed. */
-    private void registerPirates() {
+    /** Registers every enemy as an observer after construction is complete. */
+    private void registerEnemyObservers() {
         // Ship notifications are synchronous, so each pirate responds during
         // the movement method call rather than in a later background task.
         for (PirateShip pirate : pirates) {
             ship.addObserver(pirate);
+        }
+        for (SeaMonster seaMonster : seaMonsters) {
+            ship.addObserver(seaMonster);
         }
     }
 
@@ -96,8 +103,12 @@ public class Game {
 
             try {
                 Treasure treasure = createTreasure(map, pirates, random);
-                return new GameSetup(map, ship, pirates, treasure);
-            } catch (NoTreasurePositionException exception) {
+                List<SeaMonster> seaMonsters = createSeaMonsters(
+                        map, pirates, treasure, random);
+                return new GameSetup(
+                        map, ship, pirates, seaMonsters, treasure);
+            } catch (NoTreasurePositionException
+                    | NoSeaMonsterPositionException exception) {
                 // A new map may provide a different reachable region. The
                 // loop remains bounded by MAX_INITIALIZATION_ATTEMPTS.
             }
@@ -266,6 +277,7 @@ public class Game {
         // us detect entering a pirate's old cell even if that pirate moves
         // away immediately during synchronous Observer notification.
         List<Point> piratePositionsBeforeMove = getPiratePositions();
+        List<Point> monsterPositionsBeforeMove = getSeaMonsterPositions();
         Point shipPositionBeforeMove = ship.getShipLocation();
 
         switch (direction) {
@@ -293,7 +305,9 @@ public class Game {
         moveCount++;
 
         if (containsPosition(piratePositionsBeforeMove, shipPositionAfterMove)
-                || isPirateCollision(shipPositionAfterMove)) {
+                || isPirateCollision(shipPositionAfterMove)
+                || containsPosition(monsterPositionsBeforeMove, shipPositionAfterMove)
+                || isSeaMonsterCollision(shipPositionAfterMove)) {
             gameOver = true;
             return true;
         }
@@ -311,6 +325,16 @@ public class Game {
     private boolean isPirateCollision(Point shipPosition) {
         for (PirateShip pirate : pirates) {
             if (shipPosition.equals(pirate.getShipLocation())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Checks sea-monster positions after synchronous Observer notification. */
+    private boolean isSeaMonsterCollision(Point shipPosition) {
+        for (SeaMonster seaMonster : seaMonsters) {
+            if (shipPosition.equals(seaMonster.getShipLocation())) {
                 return true;
             }
         }
@@ -348,6 +372,15 @@ public class Game {
         return Collections.unmodifiableList(positions);
     }
 
+    /** Returns defensive copies of the current sea-monster positions. */
+    public List<Point> getSeaMonsterPositions() {
+        List<Point> positions = new ArrayList<>();
+        for (SeaMonster seaMonster : seaMonsters) {
+            positions.add(seaMonster.getShipLocation());
+        }
+        return Collections.unmodifiableList(positions);
+    }
+
     public int getMoveCount() {
         return moveCount;
     }
@@ -364,8 +397,13 @@ public class Game {
         return won;
     }
 
-    /** Exposes the current observer count for simple verification and tests. */
+    /** Returns the number of registered pirate observers, which is three. */
     public int getPirateObserverCount() {
+        return pirates.size();
+    }
+
+    /** Returns the total number of pirate and sea-monster observers. */
+    public int getEnemyObserverCount() {
         return ship.countObservers();
     }
 
@@ -374,24 +412,71 @@ public class Game {
         private final OceanMap oceanMap;
         private final Ship ship;
         private final List<PirateShip> pirates;
+        private final List<SeaMonster> seaMonsters;
         private final Treasure treasure;
 
         private GameSetup(
                 OceanMap oceanMap,
                 Ship ship,
                 List<PirateShip> pirates,
+                List<SeaMonster> seaMonsters,
                 Treasure treasure) {
             this.oceanMap = oceanMap;
             this.ship = ship;
             this.pirates = pirates;
+            this.seaMonsters = seaMonsters;
             this.treasure = treasure;
         }
+    }
+
+    /** Places both sea monsters on distinct valid cells. */
+    private static List<SeaMonster> createSeaMonsters(
+            OceanMap oceanMap,
+            List<PirateShip> pirates,
+            Treasure treasure,
+            Random random) {
+        List<Point> availableCells = new ArrayList<>();
+        Point startingPosition = oceanMap.getStartingPosition();
+        boolean[][] grid = oceanMap.getMap();
+
+        for (int x = 0; x < grid.length; x++) {
+            for (int y = 0; y < grid[0].length; y++) {
+                Point position = new Point(x, y);
+                if (!grid[x][y]
+                        && !startingPosition.equals(position)
+                        && !containsPiratePosition(pirates, position)
+                        && !treasure.getPosition().equals(position)) {
+                    availableCells.add(position);
+                }
+            }
+        }
+
+        if (availableCells.size() < SEA_MONSTER_COUNT) {
+            throw new NoSeaMonsterPositionException(
+                    "The map does not have enough valid sea-monster positions.");
+        }
+
+        Collections.shuffle(availableCells, random);
+        List<SeaMonster> createdMonsters = new ArrayList<>();
+        for (int index = 0; index < SEA_MONSTER_COUNT; index++) {
+            Point position = availableCells.get(index);
+            createdMonsters.add(new SeaMonster(position.x, position.y, grid));
+        }
+        return createdMonsters;
     }
 
     /** Marks only the recoverable randomized-map setup failure. */
     private static class NoTreasurePositionException
             extends IllegalArgumentException {
         private NoTreasurePositionException(String message) {
+            super(message);
+        }
+    }
+
+    /** Marks only the recoverable sea-monster placement failure. */
+    private static class NoSeaMonsterPositionException
+            extends IllegalArgumentException {
+        private NoSeaMonsterPositionException(String message) {
             super(message);
         }
     }
