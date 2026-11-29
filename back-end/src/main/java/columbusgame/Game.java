@@ -1,27 +1,32 @@
 package columbusgame;
 
 import java.awt.Point;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.Random;
 
 /**
  * Coordinates the backend game entities without depending on JavaFX.
  *
- * This class currently contains only the core Assignment 2-style game loop.
- * Treasure, sea monsters, and game states will be added in later stages.
+ * This class currently contains the core game loop and treasure victory rule.
+ * Sea monsters and game states will be added in later stages.
  */
 public class Game {
 
     private static final int PIRATE_COUNT = 3;
+    private static final int MAX_INITIALIZATION_ATTEMPTS = 100;
 
     private final OceanMap oceanMap;
     private final Ship ship;
     private final List<PirateShip> pirates;
+    private final Treasure treasure;
 
     private int moveCount;
     private boolean gameOver;
+    private boolean won;
 
     /** Creates a normal game using the default map and random placement. */
     public Game() {
@@ -32,10 +37,19 @@ public class Game {
      * Creates a normal game with controlled randomness for repeatable tests.
      */
     public Game(Random random) {
-        this(new OceanMap(
-                OceanMap.DEFAULT_DIMENSION,
-                OceanMap.DEFAULT_ISLAND_COUNT,
-                random), random);
+        this(createRandomSetup(requireRandom(random)));
+    }
+
+    /** Uses a completed setup so all final game fields are assigned once. */
+    private Game(GameSetup setup) {
+        this.oceanMap = setup.oceanMap;
+        this.ship = setup.ship;
+        this.pirates = setup.pirates;
+        this.treasure = setup.treasure;
+        this.moveCount = 0;
+        this.gameOver = false;
+        this.won = false;
+        registerPirates();
     }
 
     /**
@@ -46,16 +60,20 @@ public class Game {
         if (oceanMap == null) {
             throw new IllegalArgumentException("Ocean map cannot be null.");
         }
-        if (random == null) {
-            throw new IllegalArgumentException("Random generator cannot be null.");
-        }
+        requireRandom(random);
 
         this.oceanMap = oceanMap;
         this.ship = new Ship(oceanMap.getMap(), oceanMap.getStartingPosition());
-        this.pirates = createPirates(random);
+        this.pirates = createPirates(oceanMap, random);
+        this.treasure = createTreasure(oceanMap, pirates, random);
         this.moveCount = 0;
         this.gameOver = false;
+        this.won = false;
+        registerPirates();
+    }
 
+    /** Registers pirates after construction has completed. */
+    private void registerPirates() {
         // Ship notifications are synchronous, so each pirate responds during
         // the movement method call rather than in a later background task.
         for (PirateShip pirate : pirates) {
@@ -64,10 +82,47 @@ public class Game {
     }
 
     /**
+     * Builds a normal randomized game. Only the specific no-treasure case is
+     * retried; invalid arguments and programming errors are not hidden.
+     */
+    private static GameSetup createRandomSetup(Random random) {
+        for (int attempt = 1; attempt <= MAX_INITIALIZATION_ATTEMPTS; attempt++) {
+            OceanMap map = new OceanMap(
+                    OceanMap.DEFAULT_DIMENSION,
+                    OceanMap.DEFAULT_ISLAND_COUNT,
+                    random);
+            Ship ship = new Ship(map.getMap(), map.getStartingPosition());
+            List<PirateShip> pirates = createPirates(map, random);
+
+            try {
+                Treasure treasure = createTreasure(map, pirates, random);
+                return new GameSetup(map, ship, pirates, treasure);
+            } catch (NoTreasurePositionException exception) {
+                // A new map may provide a different reachable region. The
+                // loop remains bounded by MAX_INITIALIZATION_ATTEMPTS.
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "Could not create a reachable treasure after "
+                        + MAX_INITIALIZATION_ATTEMPTS + " attempts.");
+    }
+
+    private static Random requireRandom(Random random) {
+        if (random == null) {
+            throw new IllegalArgumentException(
+                    "Random generator cannot be null.");
+        }
+        return random;
+    }
+
+    /**
      * Places pirates by shuffling a finite list of valid cells. This avoids an
      * indefinite retry loop when a small custom map has too few free cells.
      */
-    private List<PirateShip> createPirates(Random random) {
+    private static List<PirateShip> createPirates(
+            OceanMap oceanMap,
+            Random random) {
         List<Point> availableCells = new ArrayList<>();
         Point startingPosition = oceanMap.getStartingPosition();
         boolean[][] grid = oceanMap.getMap();
@@ -92,6 +147,90 @@ public class Game {
             createdPirates.add(new PirateShip(position.x, position.y, grid));
         }
         return createdPirates;
+    }
+
+    /**
+     * Creates exactly one treasure from reachable, unoccupied ocean cells.
+     * BFS is used so disconnected ocean regions cannot receive the treasure.
+     */
+    private static Treasure createTreasure(
+            OceanMap oceanMap,
+            List<PirateShip> pirates,
+            Random random) {
+        List<Point> reachableCells = findReachableCells(oceanMap);
+        Point startingPosition = oceanMap.getStartingPosition();
+        List<Point> availableCells = new ArrayList<>();
+
+        for (Point cell : reachableCells) {
+            if (!cell.equals(startingPosition)
+                    && !containsPiratePosition(pirates, cell)) {
+                availableCells.add(cell);
+            }
+        }
+
+        if (availableCells.isEmpty()) {
+            throw new NoTreasurePositionException(
+                    "The map has no reachable cell available for treasure.");
+        }
+
+        // Selecting from a finite list preserves seeded randomness and cannot
+        // loop forever when a custom map has very few valid cells.
+        Point selectedCell = availableCells.get(random.nextInt(availableCells.size()));
+        return new Treasure(selectedCell);
+    }
+
+    /**
+     * Finds every open cell reachable from Columbus using four-direction BFS.
+     * The visited array prevents cells from being queued repeatedly.
+     */
+    private static List<Point> findReachableCells(OceanMap oceanMap) {
+        boolean[][] grid = oceanMap.getMap();
+        boolean[][] visited = new boolean[grid.length][grid[0].length];
+        Deque<Point> queue = new ArrayDeque<>();
+        List<Point> reachableCells = new ArrayList<>();
+        Point start = oceanMap.getStartingPosition();
+
+        queue.add(new Point(start));
+        visited[start.x][start.y] = true;
+
+        int[][] directions = {
+                {1, 0}, {-1, 0}, {0, 1}, {0, -1}
+        };
+
+        while (!queue.isEmpty()) {
+            Point current = queue.removeFirst();
+            reachableCells.add(current);
+
+            for (int[] direction : directions) {
+                int nextX = current.x + direction[0];
+                int nextY = current.y + direction[1];
+
+                if (isValidOpenCell(grid, nextX, nextY)
+                        && !visited[nextX][nextY]) {
+                    visited[nextX][nextY] = true;
+                    queue.addLast(new Point(nextX, nextY));
+                }
+            }
+        }
+
+        return reachableCells;
+    }
+
+    private static boolean isValidOpenCell(boolean[][] grid, int x, int y) {
+        return x >= 0 && x < grid.length
+                && y >= 0 && y < grid[0].length
+                && !grid[x][y];
+    }
+
+    private static boolean containsPiratePosition(
+            List<PirateShip> pirates,
+            Point target) {
+        for (PirateShip pirate : pirates) {
+            if (target.equals(pirate.getShipLocation())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Attempts to move Columbus east. */
@@ -156,6 +295,13 @@ public class Game {
         if (containsPosition(piratePositionsBeforeMove, shipPositionAfterMove)
                 || isPirateCollision(shipPositionAfterMove)) {
             gameOver = true;
+            return true;
+        }
+
+        // Collision is checked first so defeat takes priority over victory.
+        if (shipPositionAfterMove.equals(treasure.getPosition())) {
+            won = true;
+            gameOver = true;
         }
 
         return true;
@@ -210,9 +356,44 @@ public class Game {
         return gameOver;
     }
 
+    public Point getTreasurePosition() {
+        return treasure.getPosition();
+    }
+
+    public boolean isWon() {
+        return won;
+    }
+
     /** Exposes the current observer count for simple verification and tests. */
     public int getPirateObserverCount() {
         return ship.countObservers();
+    }
+
+    /** Holds one complete initialization without changing the public API. */
+    private static class GameSetup {
+        private final OceanMap oceanMap;
+        private final Ship ship;
+        private final List<PirateShip> pirates;
+        private final Treasure treasure;
+
+        private GameSetup(
+                OceanMap oceanMap,
+                Ship ship,
+                List<PirateShip> pirates,
+                Treasure treasure) {
+            this.oceanMap = oceanMap;
+            this.ship = ship;
+            this.pirates = pirates;
+            this.treasure = treasure;
+        }
+    }
+
+    /** Marks only the recoverable randomized-map setup failure. */
+    private static class NoTreasurePositionException
+            extends IllegalArgumentException {
+        private NoTreasurePositionException(String message) {
+            super(message);
+        }
     }
 
     private enum MoveDirection {
