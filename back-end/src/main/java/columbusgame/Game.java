@@ -153,19 +153,18 @@ public class Game {
 
         Collections.shuffle(availableCells, random);
         List<PirateShip> createdPirates = new ArrayList<>();
-        // The three pirates demonstrate three independent Strategy objects.
-        MovementStrategy[] strategies = {
-                new ChaseStrategy(),
-                new SmartChaseStrategy(),
-                new PatrolStrategy()
+        // Each concrete Factory Method creator supplies a different Strategy.
+        PirateFactory[] factories = {
+                new ChasePirateFactory(),
+                new SmartPirateFactory(),
+                new PatrolPirateFactory()
         };
         for (int index = 0; index < PIRATE_COUNT; index++) {
             Point position = availableCells.get(index);
-            createdPirates.add(new PirateShip(
+            createdPirates.add(factories[index].createPirate(
                     position.x,
                     position.y,
-                    grid,
-                    strategies[index]));
+                    grid));
         }
         return createdPirates;
     }
