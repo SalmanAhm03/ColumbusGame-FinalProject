@@ -12,7 +12,7 @@ import java.util.Random;
  * Coordinates the backend game entities without depending on JavaFX.
  *
  * This class currently contains the core game loop, treasure victory rule,
- * and simple sea-monster enemy behavior. Game states will be added later.
+ * and simple sea-monster enemy behavior.
  */
 public class Game {
 
@@ -27,8 +27,7 @@ public class Game {
     private final Treasure treasure;
 
     private int moveCount;
-    private boolean gameOver;
-    private boolean won;
+    private GameState state;
 
     /** Creates a normal game using the default map and random placement. */
     public Game() {
@@ -50,8 +49,7 @@ public class Game {
         this.seaMonsters = setup.seaMonsters;
         this.treasure = setup.treasure;
         this.moveCount = 0;
-        this.gameOver = false;
-        this.won = false;
+        this.state = new PlayingState(this);
         registerEnemyObservers();
     }
 
@@ -71,8 +69,7 @@ public class Game {
         this.treasure = createTreasure(oceanMap, pirates, random);
         this.seaMonsters = createSeaMonsters(oceanMap, pirates, treasure, random);
         this.moveCount = 0;
-        this.gameOver = false;
-        this.won = false;
+        this.state = new PlayingState(this);
         registerEnemyObservers();
     }
 
@@ -255,33 +252,30 @@ public class Game {
 
     /** Attempts to move Columbus east. */
     public boolean goEast() {
-        return moveShip(MoveDirection.EAST);
+        return state.move(MoveDirection.EAST);
     }
 
     /** Attempts to move Columbus west. */
     public boolean goWest() {
-        return moveShip(MoveDirection.WEST);
+        return state.move(MoveDirection.WEST);
     }
 
     /** Attempts to move Columbus north. */
     public boolean goNorth() {
-        return moveShip(MoveDirection.NORTH);
+        return state.move(MoveDirection.NORTH);
     }
 
     /** Attempts to move Columbus south. */
     public boolean goSouth() {
-        return moveShip(MoveDirection.SOUTH);
+        return state.move(MoveDirection.SOUTH);
     }
 
     /**
      * Coordinates one player turn. A move is successful only when Ship's
      * position changes; blocked moves do not notify pirates or advance turns.
      */
-    private boolean moveShip(MoveDirection direction) {
-        if (gameOver) {
-            return false;
-        }
-
+    // Package-private so PlayingState can delegate to the existing algorithm.
+    boolean moveShip(MoveDirection direction) {
         // Save pirate positions before Ship notifies its observers. This lets
         // us detect entering a pirate's old cell even if that pirate moves
         // away immediately during synchronous Observer notification.
@@ -317,14 +311,13 @@ public class Game {
                 || isPirateCollision(shipPositionAfterMove)
                 || containsPosition(monsterPositionsBeforeMove, shipPositionAfterMove)
                 || isSeaMonsterCollision(shipPositionAfterMove)) {
-            gameOver = true;
+            state = new LostState();
             return true;
         }
 
         // Collision is checked first so defeat takes priority over victory.
         if (shipPositionAfterMove.equals(treasure.getPosition())) {
-            won = true;
-            gameOver = true;
+            state = new WonState();
         }
 
         return true;
@@ -395,7 +388,7 @@ public class Game {
     }
 
     public boolean isGameOver() {
-        return gameOver;
+        return state.isGameOver();
     }
 
     public Point getTreasurePosition() {
@@ -403,7 +396,7 @@ public class Game {
     }
 
     public boolean isWon() {
-        return won;
+        return state.isWon();
     }
 
     /** Returns the number of registered pirate observers, which is three. */
@@ -490,7 +483,7 @@ public class Game {
         }
     }
 
-    private enum MoveDirection {
+    enum MoveDirection {
         EAST,
         WEST,
         NORTH,
