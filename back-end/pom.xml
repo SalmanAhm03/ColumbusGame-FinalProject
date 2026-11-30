@@ -19,6 +19,12 @@
             <artifactId>nanohttpd</artifactId>
             <version>2.3.0</version>
         </dependency>
+        <!-- Gson keeps the HTTP layer from manually building nested JSON. -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.11.0</version>
+        </dependency>
     </dependencies>
 
     <build>
