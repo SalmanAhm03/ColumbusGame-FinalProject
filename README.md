@@ -1,18 +1,74 @@
-## Getting Started
+# ColumbusGame - Final Project
 
-Welcome to the VS Code Java world. Here is a guideline to help you get started to write Java code in Visual Studio Code.
+CSCI 513 - Software Engineering
 
-## Folder Structure
+## Overview
 
-The workspace contains two folders by default, where:
+ColumbusGame is a web-based adventure game developed using Java, NanoHTTPD, React, and TypeScript. The objective is to collect the treasure while avoiding pirates, sea monsters, and islands.
 
-- `src`: the folder to maintain sources
-- `lib`: the folder to maintain dependencies
+## Requirements
 
-Meanwhile, the compiled output files will be generated in the `bin` folder by default.
+- Java 17
+- Apache Maven
+- Node.js
+- npm
 
-> If you want to customize the folder structure, open `.vscode/settings.json` and update the related settings there.
+Make sure Java 17 is configured before running the backend.
 
-## Dependency Management
+## Running the Game
 
-The `JAVA PROJECTS` view allows you to manage your dependencies. More details can be found [here](https://github.com/microsoft/vscode-java-dependency#manage-dependencies).
+Open the project in VS Code and use two separate terminals.
+
+### Terminal 1 - Backend
+
+```bash
+cd back-end
+mvn compile exec:exec
+```
+
+The backend runs on port 8080.
+
+### Terminal 2 - Frontend
+
+```bash
+cd front-end
+npm ci
+npm start
+```
+
+Open the following URL in your browser:
+
+http://localhost:3000
+
+Keep both terminals running while playing the game.
+
+## Game Controls
+
+- Use the arrow keys or movement buttons to move Columbus.
+- Avoid islands, pirates, and sea monsters.
+- Reach the treasure safely to win.
+- Select New Game to restart.
+
+## Design Patterns
+
+- Observer
+- Singleton
+- Strategy
+- Factory Method
+- State
+
+## Running Unit Tests
+
+Open a separate terminal from the project root:
+
+```bash
+cd back-end
+mvn test
+```
+
+The project contains 15 JUnit test cases:
+
+- ShipTest: 6 tests
+- GameTest: 9 tests
+
+All 15 tests passed during final project testing.
